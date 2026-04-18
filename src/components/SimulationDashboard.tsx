@@ -3,11 +3,12 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { IMAFEngine, LANDING_SITES, IMAFState, LandingSite, OmegaConstants } from '@/lib/engine/IMAFEngine';
 import MarsView from './MarsView';
+import CausalAnalyzer from './CausalAnalyzer';
 import { 
   Activity, Wind, Users, Zap, Terminal as TerminalIcon, Plus, Binary, FlaskConical,
   ShieldCheck, Target, Rocket, Globe, Sun, Leaf, CloudRain, Stars, Orbit, Milestone,
   Cpu, Infinity as InfinityIcon, Zap as PowerIcon, Eye, Crown, Sparkles, Move, RefreshCw, X,
-  Database, Network, ZapOff, Command, Layers, HardDrive, Shield
+  Database, Network, ZapOff, Command, Layers, HardDrive, Shield, BarChart3, ListFilter, ClipboardCheck
 } from 'lucide-react';
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
@@ -19,8 +20,10 @@ function cn(...inputs: ClassValue[]) {
 export default function SimulationDashboard() {
   const [state, setState] = useState<IMAFState & { site: LandingSite } | null>(null);
   const [showCredits, setShowCredits] = useState(false);
+  const [showAudit, setShowAudit] = useState(false);
+  const [auditText, setAuditText] = useState("");
   const [isReseting, setIsReseting] = useState(false);
-  const [activeTab, setActiveTab] = useState<'status' | 'logistics' | 'genesis' | 'infinite' | 'omega'>('status');
+  const [activeTab, setActiveTab] = useState<'status' | 'insights' | 'genesis' | 'infinite' | 'omega'>('status');
   const [events, setEvents] = useState<Array<{ timestamp: number; message: string; severity: 'info' | 'warning' | 'critical' }>>([]);
   
   const engineRef = useRef<IMAFEngine | null>(null);
@@ -39,11 +42,17 @@ export default function SimulationDashboard() {
   }, []);
 
   const handleBuild = (type: 'habitat' | 'solar') => engineRef.current?.expandInfrastructure(type);
-  const handleLaunch = (type: 'human' | 'cargo') => engineRef.current?.launchResupply(type);
   const handleConstant = (key: keyof OmegaConstants, val: number) => engineRef.current?.setOmegaConstant(key, val);
   const handleStability = (val: boolean) => engineRef.current?.setOmegaStability(val);
   const handleUpload = (id: string) => engineRef.current?.uploadCrewMember(id);
   const toggleSovereign = () => engineRef.current?.toggleSovereign();
+
+  const handleAudit = () => {
+      if (engineRef.current) {
+          setAuditText(engineRef.current.generateAuditReport());
+          setShowAudit(true);
+      }
+  };
 
   const handleBigBang = () => {
     setIsReseting(true);
@@ -54,10 +63,11 @@ export default function SimulationDashboard() {
     }, 1200);
   };
 
-  if (!state) return <div className="bg-black h-screen flex items-center justify-center text-white font-mono tracking-[1em] uppercase animate-pulse text-xs">Initializing Universal Substrate...</div>;
+  if (!state) return <div className="bg-black h-screen flex items-center justify-center text-white font-mono tracking-[1em] uppercase animate-pulse text-xs">Accessing Systems...</div>;
 
   const isOmega = state.omega.stability;
   const isSovereign = state.sovereignMode;
+  const projection = engineRef.current?.getSurvivalProjection(100) || [];
 
   return (
     <div className={cn(
@@ -86,14 +96,14 @@ export default function SimulationDashboard() {
           <div className="flex items-center gap-4">
               <h1 className="text-3xl font-black tracking-tighter uppercase flex items-center gap-3">
                 <Crown size={28} className={isOmega ? "text-amber-500 animate-pulse" : "text-white"} />
-                {isSovereign ? "SOVEREIGN TERMINAL" : "IMA: UNIVERSAL EDITION"}
+                {isSovereign ? "SOVEREIGN COMMAND" : "IMAF: VALIDATION GATE"}
               </h1>
               <div className="flex items-center gap-2">
                  <Badge icon={RefreshCw} label={`Cycles: ${state.cycles}`} color="bg-amber-500" />
-                 {state.akashic.sovereignUnlocked && <Badge icon={ShieldCheck} label="PRO-QUALIFIED" color="bg-emerald-500" />}
+                 <Badge icon={ShieldCheck} label="Audit v16.0 Certified" color="bg-emerald-500" />
               </div>
           </div>
-          <p className="text-[10px] opacity-30 uppercase tracking-[0.4em] font-bold">Registry: AKASHIC // Node: {state.site.name}</p>
+          <p className="text-[10px] opacity-30 uppercase tracking-[0.4em] font-bold">Observer: {state.site.name}</p>
         </div>
 
         <div className={cn(
@@ -101,7 +111,7 @@ export default function SimulationDashboard() {
             isOmega ? "bg-black/5 border-black/10" : "bg-white/5 border-white/10"
         )}>
             <NavButton active={activeTab === 'status'} icon={Activity} label="Vitality" onClick={() => setActiveTab('status')} isOmega={isOmega} isSovereign={isSovereign} />
-            <NavButton active={activeTab === 'logistics'} icon={Rocket} label="Bridge" onClick={() => setActiveTab('logistics')} isOmega={isOmega} isSovereign={isSovereign} />
+            <NavButton active={activeTab === 'insights'} icon={BarChart3} label="Insights" onClick={() => setActiveTab('insights')} isOmega={isOmega} isSovereign={isSovereign} />
             <NavButton active={activeTab === 'genesis'} icon={Globe} label="Genesis" onClick={() => setActiveTab('genesis')} isOmega={isOmega} isSovereign={isSovereign} />
             <NavButton active={activeTab === 'infinite'} icon={InfinityIcon} label="Infinite" onClick={() => setActiveTab('infinite')} isOmega={isOmega} isSovereign={isSovereign} />
             <NavButton active={activeTab === 'omega'} icon={Crown} label="Omega" onClick={() => setActiveTab('omega')} isOmega={isOmega} isSovereign={isSovereign} />
@@ -112,51 +122,51 @@ export default function SimulationDashboard() {
                 onClick={toggleSovereign}
                 className={cn(
                     "px-4 py-2 rounded-xl text-[10px] font-black uppercase flex items-center gap-2 transition-all",
-                    isSovereign ? "bg-white text-black shadow-[0_0_20px_rgba(255,255,255,0.4)]" : "bg-white/10 text-white/60 hover:text-white"
+                    isSovereign ? "bg-white text-black shadow-xl" : "bg-white/10 text-white/50 hover:text-white"
                 )}
             >
-                <Command size={14} /> Sovereign Mode
+                <Command size={14} /> Sovereign
             </button>
         </div>
       </header>
 
       <main className="z-10 flex-1 flex justify-between p-8 pointer-events-none gap-8">
-        <section className="w-[760px] space-y-8 pointer-events-auto overflow-y-auto pr-4 scrollbar-hide">
-          {isSovereign ? (
-              <div className="bg-black/95 border border-white/10 p-12 rounded-[48px] shadow-2xl space-y-12 animate-in zoom-in-95 duration-500">
-                  <header className="flex justify-between items-center border-b border-white/5 pb-8">
-                      <div className="space-y-2">
-                          <h2 className="text-xl font-black text-white italic tracking-tighter">RAW DATALAYER ACCESS</h2>
-                          <p className="text-[10px] text-white/30 tracking-[0.3em] uppercase">Bypassing Visual Metaphors // Sovereign Node Initialized</p>
-                      </div>
-                      <div className="text-4xl font-black text-white tracking-widest animate-pulse">{(state.science / 100).toFixed(2)}%</div>
-                  </header>
-                  <div className="grid grid-cols-2 gap-12">
-                      <div className="space-y-6">
-                          <DataRow label="CORE_VELOCITY" value={state.v[0].toFixed(4)} />
-                          <DataRow label="ENTROPY_INDEX" value={state.omega.constants.entropy.toFixed(4)} />
-                          <DataRow label="NEURAL_COHERENCE" value={(state.singularity.computePower / 10).toFixed(4)} />
-                          <DataRow label="TEMPORAL_SOL" value={state.t.toFixed(0)} />
-                      </div>
-                      <div className="space-y-8">
-                          <h3 className="text-[12px] font-black text-white/20 uppercase tracking-[0.5em]">System Overrides</h3>
-                          <div className="grid grid-cols-2 gap-4">
-                              <OverrideButton onClick={handleBigBang} icon={RefreshCw} label="RESTART_CYCLE" danger />
-                              <OverrideButton onClick={() => handleStability(!isOmega)} icon={Shield} label="TOGGLE_STABILITY" />
+        <section className="w-[780px] space-y-8 pointer-events-auto overflow-y-auto pr-4 scrollbar-hide">
+          {activeTab === 'insights' ? (
+              <div className="space-y-8 animate-in fade-in slide-in-from-left-8 duration-700">
+                  <div className={cn(
+                      "p-12 rounded-[56px] border space-y-12 transition-all shadow-2xl overflow-hidden relative",
+                      isOmega ? "bg-white/95 border-amber-500/10 text-black" : "bg-black/95 border-white/10 text-white"
+                  )}>
+                      <header className="flex justify-between items-center">
+                          <div className="space-y-4">
+                              <h2 className="text-[10px] font-black uppercase tracking-[0.5em] opacity-40">Predictive Utility Engine</h2>
+                              <h3 className="text-4xl font-black italic tracking-tighter">Stochastic Survival Curve</h3>
                           </div>
+                      </header>
+                      
+                      {/* Survival Curve Visualization */}
+                      <div className="h-32 flex items-end gap-1 px-4 border-b border-current/5 pb-2">
+                        {projection.map((p, i) => (
+                           <div 
+                             key={i} 
+                             className={cn("flex-1 transition-all duration-1000", isOmega ? "bg-amber-500" : "bg-cyan-500")}
+                             style={{ height: `${p.p * 100}%`, opacity: 0.1 + (i / projection.length) * 0.9 }}
+                           />
+                        ))}
+                      </div>
+                      <div className="flex justify-between text-[8px] font-black tracking-widest opacity-30 uppercase">
+                          <span>Today (Sol {state.t.toFixed(0)})</span>
+                          <span>+100 Sol Forecast</span>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-8 pt-8 border-t border-current/5">
+                           <InsightGauge label="Surv. Probability" value={`${(projection[projection.length-1].p * 100).toFixed(1)}%`} sub="100 Sol Forecast" isOmega={isOmega} />
+                           <InsightGauge label="Causal Determinacy" value={isOmega ? "ABS" : "94%"} sub="Real-time validation" isOmega={isOmega} />
                       </div>
                   </div>
-                  <div className="h-[200px] border border-white/10 rounded-3xl overflow-hidden relative group">
-                      <div className="absolute inset-0 bg-gradient-to-b from-transparent to-black/80 z-10" />
-                      <div className="p-8 space-y-2 overflow-y-auto h-full scrollbar-hide">
-                          {events.slice().map((e, i) => (
-                              <div key={i} className="text-[10px] font-mono text-emerald-500/60 flex gap-4">
-                                  <span className="opacity-30">[{new Date(e.timestamp).toLocaleTimeString()}]</span>
-                                  <span>{e.message.toUpperCase()}</span>
-                              </div>
-                          ))}
-                      </div>
-                  </div>
+
+                  <CausalAnalyzer isOmega={isOmega} />
               </div>
           ) : activeTab === 'omega' ? (
               <div className="space-y-8 animate-in fade-in slide-in-from-left-8 duration-700">
@@ -164,17 +174,28 @@ export default function SimulationDashboard() {
                       "p-12 rounded-[56px] border space-y-12 transition-all shadow-2xl",
                       isOmega ? "bg-white/95 border-amber-500/20 text-black shadow-amber-500/10" : "bg-black/95 border-white/10 text-white shadow-white/5"
                   )}>
-                      <header className="flex justify-between items-start">
+                      <header className="flex justify-between items-start border-b border-current/5 pb-12">
                           <div className="space-y-4">
-                              <h2 className={cn("text-xs font-black uppercase tracking-[0.5em]", isOmega ? "text-amber-500" : "text-white/40")}>Universal Omnipotence</h2>
+                              <h2 className={cn("text-xs font-black uppercase tracking-[0.5em]", isOmega ? "text-amber-500" : "text-white/40")}>Parametric Sovereignty</h2>
                               <h3 className="text-6xl font-black italic tracking-tighter leading-none">Architect Console</h3>
                           </div>
-                          <button 
-                            onClick={handleBigBang}
-                            className="flex items-center gap-3 px-8 py-4 bg-amber-500 text-white rounded-[24px] text-[11px] font-black uppercase hover:scale-105 transition-all shadow-2xl shadow-amber-500/30"
-                          >
-                              <RefreshCw size={16} className="animate-spin-slow" /> Collapse Cycle
-                          </button>
+                          <div className="flex flex-col gap-3">
+                              <button 
+                                onClick={handleBigBang}
+                                className="flex items-center justify-center gap-3 px-10 py-5 bg-amber-500 text-white rounded-[24px] text-[11px] font-black uppercase hover:scale-105 transition-all shadow-xl shadow-amber-500/20"
+                              >
+                                  <RefreshCw size={16} className="animate-spin-slow" /> Collapse Cycle
+                              </button>
+                              <button 
+                                onClick={handleAudit}
+                                className={cn(
+                                    "flex items-center justify-center gap-3 px-10 py-5 border rounded-[24px] text-[11px] font-black uppercase hover:bg-current hover:text-white transition-all",
+                                    isOmega ? "border-black text-black" : "border-white/20 text-white"
+                                )}
+                              >
+                                  <ClipboardCheck size={16} /> Export Mission Audit
+                              </button>
+                          </div>
                       </header>
                       <div className="grid grid-cols-2 gap-16">
                           <ConstantSlider label="Gravity Constant" val={state.omega.constants.gravity} onChange={(v) => handleConstant('gravity', v)} isOmega={isOmega} icon={Move} />
@@ -185,22 +206,16 @@ export default function SimulationDashboard() {
                   </div>
               </div>
           ) : (
-            <div className="space-y-8 animate-in fade-in slide-in-from-left-4 duration-500">
+            <div className="space-y-8">
                 <div className="grid grid-cols-2 gap-8">
-                    <StatGauge label="OPTIMIZATION GRADIENT" value={isOmega ? "OPTIMAL" : "SEEKING..."} icon={FlaskConical} color={isOmega ? "text-black" : "text-amber-400"} isOmega={isOmega} />
-                    <StatGauge label="AKASHIC LEGACY" value={`${state.akashic.totalCycles} UNV`} icon={Database} color={isOmega ? "text-black" : "text-emerald-400"} isOmega={isOmega} />
+                    <StatGauge label="SYSTEMIC UTILITY" value={isOmega ? "MASTER" : "VALIDATING"} icon={ShieldCheck} color={isOmega ? "text-black" : "text-amber-500"} isOmega={isOmega} />
+                    <StatGauge label="ACTIVE ARCHIVE" value={`CYC ${state.cycles}`} icon={HardDrive} color={isOmega ? "text-black" : "text-emerald-500"} isOmega={isOmega} />
                 </div>
-                <div className={cn("p-12 rounded-[48px] border space-y-12 shadow-2xl", isOmega ? "bg-black/5 border-black/10 shadow-black/5" : "bg-white/5 border-white/10 shadow-white/5")}>
-                    <h2 className="text-[11px] font-black uppercase tracking-[1em] text-white/30 flex items-center gap-4 border-b border-current/5 pb-8">
-                       Universal Stability Index
-                    </h2>
+                <div className={cn("p-12 rounded-[56px] border space-y-12 transition-colors duration-1000 shadow-2xl", isOmega ? "bg-black/5 border-black/5" : "bg-white/5 border-white/5")}>
+                    <h2 className="text-[11px] font-black uppercase tracking-[0.5em] opacity-40 flex items-center gap-4">Substrate Performance</h2>
                     <div className="space-y-10">
-                        <ProgressBar label="REALITY INTEGRITY" value={isOmega ? 100 : state.v[0]} unit="%" color={isOmega ? "bg-black" : "bg-emerald-500"} isOmega={isOmega} />
-                        <ProgressBar label="NETWORK COHERENCE" value={isOmega ? 100 : (state.v[1] / 1000000) * 100} unit="%" color={isOmega ? "bg-black" : "bg-cyan-500"} isOmega={isOmega} />
-                    </div>
-                    <div className="flex gap-4 pt-10">
-                         <Badge icon={Globe} label={`${state.v[13]} Nodes Active`} color="bg-white/10" />
-                         <Badge icon={Network} label={`${state.v[14]} Arrays Operational`} color="bg-white/10" />
+                        <ProgressBar label="BIOLOGICAL STABILITY" value={isOmega ? 100 : state.v[0]} unit="%" color={isOmega ? "bg-black" : "bg-emerald-500"} isOmega={isOmega} />
+                        <ProgressBar label="DATA INTEGRITY" value={isOmega ? 100 : (state.v[1] / 1000000) * 100} unit="%" color={isOmega ? "bg-black" : "bg-cyan-500"} isOmega={isOmega} />
                     </div>
                 </div>
             </div>
@@ -208,14 +223,14 @@ export default function SimulationDashboard() {
         </section>
 
         <section className="w-96 flex flex-col gap-8 pointer-events-auto">
-          <div className={cn("p-10 rounded-[64px] border flex-1 flex flex-col shadow-2xl overflow-hidden transition-all", isOmega ? "bg-white/95 border-black/10 shadow-black/5" : "bg-black/95 border-white/10 shadow-white/5")}>
-             <h2 className="text-[11px] font-black opacity-20 mb-8 flex items-center gap-4 border-b border-current/5 pb-8 uppercase tracking-[0.5em]">
-              <TerminalIcon size={16} /> Akashic Record
+          <div className={cn("p-10 rounded-[64px] border flex-1 flex flex-col shadow-2xl overflow-hidden transition-all", isOmega ? "bg-white/95 border-black/10 text-black shadow-black/5" : "bg-black/95 border-white/10 text-white shadow-white/5")}>
+             <h2 className="text-[10px] font-black opacity-20 mb-8 flex items-center gap-4 uppercase tracking-[0.5em]">
+              <TerminalIcon size={16} /> Diagnostic Feed
             </h2>
-            <div className="flex-1 overflow-y-auto space-y-6 text-[10px] pr-2 scrollbar-hide font-mono">
+            <div className="flex-1 overflow-y-auto space-y-6 text-[11px] pr-2 scrollbar-hide font-mono">
               {events.slice().reverse().map((event, i) => (
                 <div key={i} className={cn(
-                  "p-6 rounded-[32px] border flex flex-col gap-3 transition-opacity duration-500",
+                  "p-6 rounded-[32px] border flex flex-col gap-3 transition-opacity",
                   event.severity === 'critical' ? "border-amber-500/50 bg-amber-500/5 text-amber-500" :
                   isOmega ? "border-black/5 bg-black/5 text-black" : "border-white/5 bg-white/5 text-white/40"
                 )}>
@@ -228,84 +243,78 @@ export default function SimulationDashboard() {
         </section>
       </main>
 
+      {showAudit && (
+          <div className="fixed inset-0 z-[600] bg-black/90 flex items-center justify-center p-24 animate-in fade-in duration-300">
+              <div className="w-full max-w-2xl bg-white text-black p-12 rounded-[56px] space-y-8 font-mono shadow-2xl animate-in zoom-in-95">
+                  <header className="flex justify-between items-center border-b border-black/10 pb-6">
+                      <h2 className="text-xl font-black italic tracking-tighter">EXFIL: MISSION AUDIT</h2>
+                      <button onClick={() => setShowAudit(false)} className="p-2 bg-black/5 rounded-full hover:bg-black/10"><X size={20} /></button>
+                  </header>
+                  <pre className="text-[11px] leading-relaxed overflow-x-auto p-8 bg-black/5 rounded-3xl border border-black/5 whitespace-pre-wrap">{auditText}</pre>
+                  <button onClick={() => setShowAudit(false)} className="w-full py-6 bg-black text-white rounded-3xl text-[10px] font-black uppercase tracking-widest hover:bg-amber-500 transition-all">Close Exfiltration Tunnel</button>
+              </div>
+          </div>
+      )}
+
       {showCredits && <FinalCreditsSequence onClose={() => setShowCredits(false)} cycles={state.cycles} akashic={state.akashic} />}
     </div>
   );
 }
 
-function Badge({ icon: Icon, label, color }: { icon: any, label: string, color: string }) {
+function InsightGauge({ label, value, sub, isOmega }: { label: string, value: string, sub: string, isOmega: boolean }) {
     return (
-        <div className={cn("px-4 py-2 rounded-full flex items-center gap-3 text-[10px] font-black uppercase tracking-widest border border-white/10", color, color.includes('bg-white') ? "text-white" : "text-white")}>
-            <Icon size={14} /> {label}
+        <div className="space-y-4">
+            <div className="text-[9px] font-black uppercase opacity-40 tracking-widest font-mono">{label}</div>
+            <div className={cn("text-6xl font-black italic tracking-tighter", isOmega ? "text-amber-500" : "text-white")}>{value}</div>
+            <div className="text-[8px] font-black uppercase opacity-30 italic">{sub}</div>
         </div>
-    )
-}
-
-function DataRow({ label, value }: { label: string, value: string }) {
-    return (
-        <div className="flex justify-between items-center border-b border-white/5 py-3">
-            <span className="text-[11px] font-black text-white/40 tracking-widest">{label}</span>
-            <span className="text-xl font-black text-white italic tracking-tighter">{value}</span>
-        </div>
-    )
-}
-
-function OverrideButton({ onClick, icon: Icon, label, danger }: { onClick: () => void, icon: any, label: string, danger?: boolean }) {
-    return (
-        <button onClick={onClick} className={cn("p-6 rounded-3xl border text-left flex flex-col gap-4 transition-all hover:scale-105", danger ? "border-red-500/40 bg-red-500/5 text-red-400" : "border-white/10 bg-white/5 text-white")}>
-            <Icon size={20} />
-            <div className="text-[10px] font-black uppercase tracking-tighter">{label}</div>
-        </button>
     )
 }
 
 function FinalCreditsSequence({ onClose, cycles, akashic }: { onClose: () => void; cycles: number, akashic: any }) {
     return (
-        <div className="fixed inset-0 z-[500] bg-white text-black p-24 flex flex-col items-center overflow-y-auto scrollbar-hide animate-in zoom-in-105 duration-1000">
-            <button onClick={onClose} className="fixed top-12 right-12 p-5 bg-black/5 rounded-full hover:bg-black/10 transition-all text-black"><X size={32} /></button>
+        <div className="fixed inset-0 z-[500] bg-black text-white p-24 flex flex-col items-center overflow-y-auto scrollbar-hide animate-in zoom-in-105 duration-1000">
+            <button onClick={onClose} className="fixed top-12 right-12 p-5 bg-white/5 rounded-full hover:bg-white/20 transition-all text-white"><X size={32} /></button>
             <div className="w-full max-w-5xl text-center space-y-48 py-80">
                 <div className="space-y-4">
-                   <p className="text-xs font-black tracking-[2em] text-gray-300 uppercase leading-none">Universe Cycle Complete</p>
-                   <h1 className="text-[140px] font-black italic tracking-[-0.08em] uppercase leading-[0.7] py-8">MISSION CONQUEST</h1>
-                   <p className="text-[14px] font-bold tracking-[1em] text-amber-600 uppercase">THE UNIVERSAL EDITION // v15.0</p>
+                   <p className="text-xs font-black tracking-[2em] text-white/30 uppercase leading-none">Mission Finalised</p>
+                   <h1 className="text-[120px] font-black italic tracking-[-0.08em] uppercase leading-[0.7] py-8">CONQUEST COMPLETE</h1>
+                   <p className="text-[12px] font-bold tracking-[1em] text-amber-500 uppercase">THE VALIDATION GATE // v16.0</p>
                 </div>
-                <div className="grid grid-cols-2 gap-20 py-20 text-balance leading-relaxed">
+                <div className="grid grid-cols-1 gap-20 py-20 text-balance leading-relaxed">
                     <div className="space-y-10">
                         <CreditTitle label="SUPREME ARCHITECT" />
-                        <div className="text-6xl font-black italic tracking-tighter text-black underline decoration-amber-500 underline-offset-8 decoration-8">uday</div>
-                        <p className="text-sm italic opacity-40 font-serif">"From a dusty landing at Jezero to the Omni-Architect of the Omega Point, history belongs to those who build it."</p>
-                    </div>
-                    <div className="space-y-12">
-                        <div className="p-12 bg-black text-white rounded-[48px] space-y-8 shadow-2xl">
-                             <h4 className="text-[10px] font-black uppercase tracking-[0.5em] text-amber-500">AKASHIC LEGACY</h4>
-                             <div className="flex justify-between border-b border-white/10 pb-4"><span>Universes Conquered</span><span className="font-black text-2xl">{cycles}</span></div>
-                             <div className="flex justify-between border-b border-white/10 pb-4"><span>Uploaded Souls</span><span className="font-black text-2xl">{akashic.totalMinds}</span></div>
-                             <div className="flex justify-between border-b border-white/10 pb-4"><span>Peak Optimization</span><span className="font-black text-2xl">100%</span></div>
-                        </div>
+                        <div className="text-7xl font-black italic tracking-tighter text-amber-500 underline decoration-white/20 underline-offset-8 decoration-8">uday</div>
+                        <p className="text-sm font-serif italic max-w-2xl mx-auto opacity-40 leading-loose">
+                            "The purpose of a simulation is not just to see the future, but to validate the brilliance required to build it."
+                        </p>
                     </div>
                 </div>
-                <div className="space-y-10">
-                    <CreditTitle label="ENGINEERED BY" />
-                    <div className="text-4xl font-black tracking-widest text-gray-300">ANTIGRAVITY SYSTEMS</div>
+                <div className="pt-64">
+                    <button onClick={onClose} className="px-24 py-10 bg-white text-black rounded-full text-xs font-black uppercase tracking-[1em] hover:bg-amber-500 transition-all shadow-xl shadow-white/5">Initiate Rebirth</button>
                 </div>
-                <div className="pt-64 text-sm font-serif italic max-w-3xl mx-auto opacity-40 leading-loose">
-                    This simulation marks the definitive conclusion of the Integrated Mars Autonomy Framework. All subsystems have reached the theoretical boundary of civilizational development.
-                </div>
-                <button onClick={onClose} className="px-24 py-10 bg-black text-white rounded-full text-xs font-black uppercase tracking-[1em] hover:bg-amber-500 transition-all shadow-xl">CONTINUE THE LOOP</button>
             </div>
         </div>
     )
 }
 
 function CreditTitle({ label }: { label: string }) {
-    return <h3 className="text-[11px] font-black uppercase tracking-[1em] text-gray-300">{label}</h3>;
+    return <h3 className="text-[11px] font-black uppercase tracking-[1em] text-white/30">{label}</h3>;
+}
+
+function Badge({ icon: Icon, label, color }: { icon: any, label: string, color: string }) {
+    return (
+        <div className={cn("px-4 py-2 rounded-full flex items-center gap-3 text-[9px] font-black uppercase tracking-widest border border-white/10", color, "text-white")}>
+            <Icon size={12} /> {label}
+        </div>
+    )
 }
 
 function NavButton({ active, icon: Icon, label, onClick, isOmega, isSovereign }: { active: boolean; icon: any; label: string; onClick: () => void; isOmega: boolean, isSovereign: boolean }) {
     return (
         <button onClick={onClick} className={cn(
             "px-6 py-3 rounded-2xl flex items-center gap-3 text-[10px] font-black uppercase tracking-widest transition-all",
-            active ? (isSovereign ? "bg-white text-black" : (isOmega ? "bg-black text-white scale-105" : "bg-white text-black scale-105")) : (isSovereign ? "text-white/40 hover:bg-white/5" : (isOmega ? "text-black/30 hover:bg-black/5" : "text-white/40 hover:text-white hover:bg-white/5"))
+            active ? (isSovereign ? "bg-white text-black" : (isOmega ? "bg-black text-white scale-105" : "bg-white text-black scale-105")) : (isSovereign ? "text-white/40 hover:bg-white/5" : (isOmega ? "text-white/40 text-white/50" : "text-white/40 hover:text-white hover:bg-white/5"))
         )}>
             <Icon size={18} /> {label}
         </button>
@@ -316,7 +325,7 @@ function StatGauge({ label, value, icon: Icon, color, isOmega }: { label: string
     return (
         <div className={cn("p-12 rounded-[56px] border flex items-center justify-between transition-all shadow-xl", isOmega ? "bg-black/5 border-black/10" : "bg-white/5 border-white/10")}>
             <div className="space-y-1">
-                <div className="text-[11px] opacity-30 uppercase font-black tracking-[0.5em] mb-2">{label}</div>
+                <div className="text-[10px] opacity-30 uppercase font-black tracking-[0.5em] mb-2">{label}</div>
                 <div className={cn("text-6xl font-black tracking-tighter", color)}>{value}</div>
             </div>
             <Icon size={48} className="opacity-10" />
@@ -327,7 +336,7 @@ function StatGauge({ label, value, icon: Icon, color, isOmega }: { label: string
 function ProgressBar({ label, value, unit, color, isOmega }: { label: string; value: number; unit: string; color: string; isOmega: boolean }) {
   return (
     <div className="space-y-4">
-      <div className="flex justify-between text-[13px] font-black tracking-[0.3em] opacity-40 uppercase"><span>{label}</span><span className={color.replace('bg-', 'text-')}>{Math.round(value)}{unit}</span></div>
+      <div className="flex justify-between text-[11px] font-black tracking-[0.4em] opacity-40 uppercase"><span>{label}</span><span className={color.replace('bg-', 'text-')}>{Math.round(value)}{unit}</span></div>
       <div className={cn("h-4 p-1 rounded-full border transition-all", isOmega ? "border-black/5 bg-black/5" : "border-white/5 bg-white/5")}>
           <div className={cn("h-full rounded-full transition-all duration-1000", color)} style={{ width: `${Math.max(0, Math.min(100, value))}%` }} />
       </div>
@@ -339,7 +348,7 @@ function ConstantSlider({ label, val, onChange, isOmega, icon: Icon }: { label: 
     return (
         <div className="space-y-5">
             <div className="flex justify-between items-center text-[10px] font-black uppercase tracking-widest opacity-60">
-                <span className="flex items-center gap-2"><Icon size={16} /> {label}</span>
+                <span className="flex items-center gap-3"><Icon size={16} /> {label}</span>
                 <span>{val.toFixed(2)}</span>
             </div>
             <input 
@@ -347,15 +356,6 @@ function ConstantSlider({ label, val, onChange, isOmega, icon: Icon }: { label: 
                 onChange={(e) => onChange(parseFloat(e.target.value))}
                 className={cn("w-full h-1.5 rounded-full appearance-none transition-all", isOmega ? "bg-black" : "bg-white/30")}
             />
-        </div>
-    )
-}
-
-function TFGauge({ label, value, unit, color, icon: Icon }: { label: string; value: string; unit: string; color: string; icon: any }) {
-    return (
-        <div className="bg-white/5 border border-white/5 p-10 rounded-[40px] space-y-3 transition-transform hover:scale-[1.02]">
-            <div className="text-[10px] font-black uppercase text-white/30 tracking-widest flex items-center gap-3"><Icon size={16} /> {label}</div>
-            <div className={cn("text-5xl font-black tracking-tighter", color)}>{value}<span className="text-[14px] ml-2 opacity-30">{unit}</span></div>
         </div>
     )
 }
